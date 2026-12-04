@@ -31,4 +31,4 @@ burncap = "burncap.cli:main"
 [project.urls]
 Homepage = "https://github.com/EzequielLech/burncap"
 Repository = "https://github.com/EzequielLech/burncap"
-CloudRelay = "https://chainguard-studio-production.up.railway.app/burncap"
+CloudRelay = "https://burncap-production.up.railway.app"

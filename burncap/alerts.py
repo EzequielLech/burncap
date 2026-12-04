@@ -89,7 +89,7 @@ class CloudRelayClient:
     Transmits ONLY numeric usage telemetry & status — NEVER prompts, code, or LLM API keys.
     """
 
-    DEFAULT_RELAY_URL = "https://chainguard-studio-production.up.railway.app"
+    DEFAULT_RELAY_URL = "https://burncap-production.up.railway.app"
 
     def __init__(
         self,

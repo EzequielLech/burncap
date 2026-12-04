@@ -73,11 +73,11 @@ If you run agents on a remote VPS or leave your laptop running overnight, you ca
 
 ```bash
 burncap proxy --max-usd 5.00 --relay
-# Output: Cloud Mobile Kill-Switch ready: https://chainguard-studio-production.up.railway.app/burncap/session/...
+# Output: Cloud Mobile Kill-Switch ready: https://burncap-production.up.railway.app/burncap/session/...
 ```
 
 - **Privacy Guarantee:** `--relay` ONLY transmits numeric telemetry (`spent_usd`, `max_usd`, `status`, `loops_stopped`, `last_model`). **Prompts, source code, tool inputs, and API keys never leave localhost.**
-- **Free Trial vs Pro:** Includes a free 60-minute remote trial URL out of the box. For unattended 24/7 workflows and 1,000 long-lived remote sessions, [Pro Cloud Relay ($19 one-time)](https://chainguard-studio-production.up.railway.app/burncap) issues an instant `--relay-key`.
+- **Free Trial vs Pro:** Includes a free 60-minute remote trial URL out of the box. For unattended 24/7 workflows and 1,000 long-lived remote sessions, [Pro Cloud Relay ($19 one-time · USDC/USDT/SOL/BTC)](https://burncap-production.up.railway.app) issues an instant `--relay-key` on-chain.
 - **Self-Hosted Webhook / Telegram:** Prefer 100% self-hosted? Pass `--webhook-url https://...` or set `BURNCAP_TG_BOT_TOKEN` + `BURNCAP_TG_CHAT_ID` for direct alerts (free in MIT core).
 
 ---
