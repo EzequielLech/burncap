@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "burncap"
+version = "0.1.0"
+description = "Zero-dependency local LLM circuit breaker, runaway loop detector, hard USD budget cap, and PreToolUse safety hook for Claude Code, Cursor, OpenClaw, and Python agents."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+  {name = "Ezequiel Lech"}
+]
+keywords = ["ai-agents", "claude-code", "cursor", "openclaw", "llm-proxy", "circuit-breaker", "cost-control", "safety"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = []
+
+[project.scripts]
+burncap = "burncap.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/EzequielLech/burncap"
+Repository = "https://github.com/EzequielLech/burncap"
+CloudRelay = "https://chainguard-studio-production.up.railway.app/burncap"
