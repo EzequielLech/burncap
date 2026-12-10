@@ -6,6 +6,10 @@ Works out of the box with **Claude Code**, **Cursor**, **OpenClaw**, **LangGraph
 
 ![BurnCap Live Circuit Breaker Demo](assets/burncap-demo.gif)
 
+> **Need remote mobile KILL switch & cloud spend telemetry when away from your desk?**
+> - **Live BurnCap Cloud Relay:** [https://burncap-production.up.railway.app](https://burncap-production.up.railway.app)
+> - **1-Click Instant Relay Key Unlock (MetaMask / Phantom / QR — Zero Signup):** [30-Day Pro Relay ($9)](https://burncap-production.up.railway.app/paygate/pay?merchant=0x4Ed4D0750453C027FA8398067d5af980Bcc9B6eD&amount=9&network=base&title=BurnCap+Pro+Cloud+Relay+30d&issue_pass=1&billing_days=30) · [Lifetime Relay ($19 — 1,000 Sessions)](https://burncap-production.up.railway.app/paygate/pay?merchant=0x4Ed4D0750453C027FA8398067d5af980Bcc9B6eD&amount=19&network=base&title=BurnCap+Pro+Cloud+Relay+Lifetime&issue_pass=1&billing_days=3650)
+
 ## Why I Built This
 
 Running coding agents or multi-step workflows unattended fails in two predictable ways:
