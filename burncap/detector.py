@@ -52,7 +52,18 @@ def compute_request_signatures(body: dict[str, Any]) -> tuple[str, str, list[str
                 if isinstance(tc, dict):
                     fn = tc.get("function") or {}
                     name = str(fn.get("name") or tc.get("name") or "")
-                    args = _normalize_text(str(fn.get("arguments") or ""))
+                    raw_args = fn.get("arguments") or ""
+                    if isinstance(raw_args, str):
+                        try:
+                            args = _normalize_text(
+                                json.dumps(json.loads(raw_args), sort_keys=True, ensure_ascii=True, default=str)
+                            )
+                        except Exception:
+                            args = _normalize_text(raw_args)
+                    else:
+                        args = _normalize_text(
+                            json.dumps(raw_args, sort_keys=True, ensure_ascii=True, default=str)
+                        )
                     if name:
                         tool_sigs.append(
                             hashlib.sha256(f"{name}:{args}".encode("utf-8")).hexdigest()[:12]
