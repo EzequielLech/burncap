@@ -33,6 +33,14 @@ def _canonical_numbers(obj: Any) -> Any:
     return obj
 
 
+def _strip_nulls(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {k: _strip_nulls(v) for k, v in obj.items() if v is not None}
+    if isinstance(obj, list):
+        return [_strip_nulls(v) for v in obj]
+    return obj
+
+
 def compute_request_signatures(body: dict[str, Any]) -> tuple[str, str, list[str]]:
     """
     Compute (request_fingerprint, tool_error_fingerprint, tool_call_signatures) from an LLM payload.
@@ -109,6 +117,48 @@ def compute_request_signatures(body: dict[str, Any]) -> tuple[str, str, list[str
     return req_fp, err_fp, tool_sigs
 
 
+def compute_null_stripped_tool_signatures(body: dict[str, Any]) -> list[str]:
+    """Tool signatures after stripping null-valued keys (near-miss detection only)."""
+    messages = body.get("messages")
+    if not isinstance(messages, list):
+        raw_input = body.get("input")
+        messages = raw_input if isinstance(raw_input, list) else [{"role": "user", "content": raw_input}]
+    sigs: list[str] = []
+    for msg in messages[-2:]:
+        if not isinstance(msg, dict):
+            continue
+        tcalls = msg.get("tool_calls")
+        if isinstance(tcalls, list):
+            for tc in tcalls:
+                if isinstance(tc, dict):
+                    fn = tc.get("function") or {}
+                    name = str(fn.get("name") or tc.get("name") or "")
+                    raw_args = fn.get("arguments") or ""
+                    if isinstance(raw_args, str):
+                        try:
+                            parsed = json.loads(raw_args)
+                        except Exception:
+                            continue
+                    else:
+                        parsed = raw_args
+                    if name:
+                        canon = _normalize_text(
+                            json.dumps(_canonical_numbers(_strip_nulls(parsed)), sort_keys=True, ensure_ascii=True, default=str)
+                        )
+                        sigs.append(hashlib.sha256(f"{name}:{canon}".encode("utf-8")).hexdigest()[:12])
+        content = msg.get("content")
+        if isinstance(content, list):
+            for block in content:
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    name = str(block.get("name") or "")
+                    if name:
+                        canon = _normalize_text(
+                            json.dumps(_canonical_numbers(_strip_nulls(block.get("input") or {})), sort_keys=True, ensure_ascii=True, default=str)
+                        )
+                        sigs.append(hashlib.sha256(f"{name}:{canon}".encode("utf-8")).hexdigest()[:12])
+    return sigs
+
+
 @dataclass
 class CheckDecision:
     allowed: bool
@@ -153,6 +203,7 @@ class LoopDetector:
         )
         self._req_history: deque[str] = deque(maxlen=16)
         self._tool_history: deque[str] = deque(maxlen=20)
+        self._tool_pair_history: deque[tuple[str, str]] = deque(maxlen=20)
         self._error_history: deque[str] = deque(maxlen=12)
         self._cost_window: deque[tuple[float, float]] = deque(maxlen=500)
         self._events: deque[dict[str, Any]] = deque(maxlen=80)
@@ -177,6 +228,7 @@ class LoopDetector:
         """Check whether an outgoing LLM request should proceed or trip the circuit breaker."""
         payload = body if isinstance(body, dict) else {}
         req_fp, err_fp, tool_sigs = compute_request_signatures(payload)
+        alt_tool_sigs = (compute_null_stripped_tool_signatures(payload) + [""] * len(tool_sigs))[: len(tool_sigs)]
         model = str(payload.get("model") or "")
         now = time.time()
 
@@ -248,7 +300,19 @@ class LoopDetector:
                     )
 
             # 3. Repeated tool-call signature or failing tool-error loop
-            for sig in tool_sigs:
+            for sig, alt_sig in zip(tool_sigs, alt_tool_sigs):
+                # Near-miss trace: same call after stripping null-valued keys,
+                # but a different primary signature (omitted vs explicit null).
+                # Logged only; never trips the breaker by itself.
+                for seen_sig, seen_alt in self._tool_pair_history:
+                    if seen_alt == alt_sig and seen_sig != sig:
+                        self._push_event(
+                            "WARN",
+                            f"[near_miss_null] tool signature differs only by omitted/null fields (sig {sig[:8]} vs recent {seen_sig[:8]}); logged, not tripped.",
+                            model=model,
+                        )
+                        break
+                self._tool_pair_history.append((sig, alt_sig))
                 self._tool_history.append(sig)
                 if self._tool_history.count(sig) >= self.state.max_tool_loops:
                     return self._trip_locked(
