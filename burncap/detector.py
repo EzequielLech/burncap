@@ -23,6 +23,16 @@ def _normalize_text(text: str) -> str:
     return re.sub(r"\s+", " ", _VOLATILE_RE.sub("<TS>", text)).strip()
 
 
+def _canonical_numbers(obj: Any) -> Any:
+    if isinstance(obj, float) and obj.is_integer():
+        return int(obj)
+    if isinstance(obj, dict):
+        return {k: _canonical_numbers(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_canonical_numbers(v) for v in obj]
+    return obj
+
+
 def compute_request_signatures(body: dict[str, Any]) -> tuple[str, str, list[str]]:
     """
     Compute (request_fingerprint, tool_error_fingerprint, tool_call_signatures) from an LLM payload.
@@ -34,7 +44,7 @@ def compute_request_signatures(body: dict[str, Any]) -> tuple[str, str, list[str
         messages = raw_input if isinstance(raw_input, list) else [{"role": "user", "content": raw_input}]
 
     tail = messages[-4:] if len(messages) > 4 else messages
-    norm_tail = _normalize_text(json.dumps(tail, sort_keys=True, ensure_ascii=True, default=str))
+    norm_tail = _normalize_text(json.dumps(_canonical_numbers(tail), sort_keys=True, ensure_ascii=True, default=str))
     model = str(body.get("model") or "unknown")
     req_fp = hashlib.sha256(f"{model}:{norm_tail}".encode("utf-8")).hexdigest()[:16]
 
@@ -56,13 +66,13 @@ def compute_request_signatures(body: dict[str, Any]) -> tuple[str, str, list[str
                     if isinstance(raw_args, str):
                         try:
                             args = _normalize_text(
-                                json.dumps(json.loads(raw_args), sort_keys=True, ensure_ascii=True, default=str)
+                                json.dumps(_canonical_numbers(json.loads(raw_args)), sort_keys=True, ensure_ascii=True, default=str)
                             )
                         except Exception:
                             args = _normalize_text(raw_args)
                     else:
                         args = _normalize_text(
-                            json.dumps(raw_args, sort_keys=True, ensure_ascii=True, default=str)
+                            json.dumps(_canonical_numbers(raw_args), sort_keys=True, ensure_ascii=True, default=str)
                         )
                     if name:
                         tool_sigs.append(
@@ -77,7 +87,7 @@ def compute_request_signatures(body: dict[str, Any]) -> tuple[str, str, list[str
                 btype = str(block.get("type") or "")
                 if btype == "tool_use":
                     name = str(block.get("name") or "")
-                    inp = _normalize_text(json.dumps(block.get("input") or {}, sort_keys=True))
+                    inp = _normalize_text(json.dumps(_canonical_numbers(block.get("input") or {}), sort_keys=True))
                     tool_sigs.append(hashlib.sha256(f"{name}:{inp}".encode("utf-8")).hexdigest()[:12])
                 elif btype == "tool_result":
                     text_val = _normalize_text(str(block.get("content") or ""))
