@@ -1,23 +1,54 @@
 # BurnCap
 
-**Zero-dependency local circuit breaker, runaway loop detector, hard USD ceiling, and `PreToolUse` safety hook for autonomous AI agents.**
+[![CI](https://github.com/EzequielLech/burncap/actions/workflows/ci.yml/badge.svg)](https://github.com/EzequielLech/burncap/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg)](https://python.org)
+
+**Zero-dependency local circuit breaker, runaway loop detector, two-phase spending envelope, and `PreToolUse` safety hook for autonomous AI agents.**
 
 Works out of the box with **Claude Code**, **Cursor**, **OpenClaw**, **LangGraph**, **CrewAI**, **OpenAI SDK**, **Anthropic SDK**, **OpenRouter**, and **Ollama** using pure Python 3.10+ (`stdlib` only — no Redis, no Docker, no heavy runtime required).
 
 ![BurnCap Live Circuit Breaker Demo](assets/burncap-demo.gif)
 
-> **Need remote mobile KILL switch & cloud spend telemetry when away from your desk?**
-> - **Live BurnCap Cloud Relay:** [https://burncap-production.up.railway.app](https://burncap-production.up.railway.app)
-> - **1-Click Instant Relay Key Unlock (MetaMask / Phantom / QR — Zero Signup):** [30-Day Pro Relay ($9)](https://burncap-production.up.railway.app/paygate/pay?merchant=0x4Ed4D0750453C027FA8398067d5af980Bcc9B6eD&amount=9&network=base&title=BurnCap+Pro+Cloud+Relay+30d&issue_pass=1&billing_days=30) · [Lifetime Relay ($19 — 1,000 Sessions)](https://burncap-production.up.railway.app/paygate/pay?merchant=0x4Ed4D0750453C027FA8398067d5af980Bcc9B6eD&amount=19&network=base&title=BurnCap+Pro+Cloud+Relay+Lifetime&issue_pass=1&billing_days=3650)
+## The Production Problem
 
-## Why I Built This
+Autonomous coding and payment agents fail in three predictable ways when run unattended:
 
-Running coding agents or multi-step workflows unattended fails in two predictable ways:
+1. **Silent infinite loops ("token bill shock"):** An agent retries the same failing call or oscillates (`A -> B -> A -> B`) overnight. Account-wide monthly caps do not stop a per-run loop.
+2. **Premature budget commitment:** If a spend hook commits budget before payload enrichment or upstream submission finishes, a downstream error leaves budget deducted for a call that never settled.
+3. **Destructive or unguarded tool execution:** Unconstrained `PreToolUse` commands run `rm -rf`, force-push `main`, or leak `.env` / SSH keys.
 
-1. **Silent infinite loops ("token bill shock"):** An agent gets stuck retrying the same failing command or bouncing between two tool calls (`A -> B -> A -> B`) overnight and burns $50–$400 before you wake up. Provider billing caps are account-wide monthly limits, not per-run loop breakers.
-2. **Shadow / destructive shell execution:** An autonomous tool call runs `rm -rf`, force-pushes `main`, pipes `curl | bash`, or reads `.env` / SSH keys.
+**BurnCap** sits locally on `127.0.0.1:8787`, enforces deterministic two-phase budget envelopes in Python (`burncap.envelope`), and hooks into `PreToolUse` to halt runaway calls before funds or state are damaged.
 
-**BurnCap** sits locally on `127.0.0.1:8787` (and optionally hooks into Claude Code `PreToolUse`) to halt runaway loops deterministically before they drain your balance.
+## Two-Phase Spending Envelope (`burncap/envelope.py`)
+
+Uses exact `Decimal` arithmetic, thread-safe locking (`RLock`), idempotency keys with payload hashing, and automatic rollback if an upstream call fails before `commit()`:
+
+```python
+from burncap.envelope import SpendingEnvelope
+
+envelope = SpendingEnvelope(
+    c_tx="0.50",          # Per-transaction cap
+    c_cum="2.00",         # Cumulative cap (committed + active reserved)
+    allowed_payees=["0xAbCdEf0123456789aBcDeF0123456789AbCdEf01"],
+    valid_from=1797600000,
+    valid_until=1797686400,
+    theta="1.00",         # Amounts above theta require human_approved=True
+)
+
+with envelope.guard("0.40", "0xabcdef0123456789abcdef0123456789abcdef01", idempotency_key="req-1") as res:
+    # Run enrichment, signing, or upstream API call.
+    # Any exception (or exiting without commit) rolls back the hold automatically.
+    envelope.commit(res.reservation_id)
+```
+
+## Conformance Scorecard (Local, Python 3.10.6)
+
+| Suite | Checks | Status |
+|---|---|---|
+| `tests/test_burncap.py` | Pricing, loop/oscillation detection, `PreToolUse` hook, upstream routing, JSON & SSE proxy | `5/5 passed` |
+| `tests/test_envelope_conformance.py` | `c_tx`, `c_cum`, payee allowlist (EVM case-normalized), time window, `theta`, invalid decimals, rollback-on-error, idempotency conflict, 16-thread race | `19/19 passed` |
+| **Total** | `pytest -v` (zero external dependencies) | **`24/24 passed` (1.31s)** |
 
 ---
 
@@ -77,11 +108,11 @@ If you run agents on a remote VPS or leave your laptop running overnight, you ca
 
 ```bash
 burncap proxy --max-usd 5.00 --relay
-# Output: Cloud Mobile Kill-Switch ready: https://burncap-production.up.railway.app/burncap/session/...
+# Output: Cloud Mobile Kill-Switch ready: https://<relay-host>/burncap/session/...
 ```
 
 - **Privacy Guarantee:** `--relay` ONLY transmits numeric telemetry (`spent_usd`, `max_usd`, `status`, `loops_stopped`, `last_model`). **Prompts, source code, tool inputs, and API keys never leave localhost.**
-- **Free Trial vs Pro:** Includes a free 60-minute remote trial URL out of the box. For unattended 24/7 workflows and 1,000 long-lived remote sessions, [Pro Cloud Relay ($19 one-time · USDC/USDT/SOL/BTC)](https://burncap-production.up.railway.app) issues an instant `--relay-key` on-chain.
+- **Relay Key Mode:** Supports optional `--relay-key` configuration for long-lived outbound remote telemetry sessions without exposing local ports.
 - **Self-Hosted Webhook / Telegram:** Prefer 100% self-hosted? Pass `--webhook-url https://...` or set `BURNCAP_TG_BOT_TOKEN` + `BURNCAP_TG_CHAT_ID` for direct alerts (free in MIT core).
 
 ---
@@ -92,7 +123,7 @@ burncap proxy --max-usd 5.00 --relay
 git clone https://github.com/EzequielLech/burncap.git
 cd burncap
 pip install -e .
-pytest tests/test_burncap.py -v
+pytest -v
 ```
 
 MIT License — built by [Ezequiel Lech](https://github.com/EzequielLech).
